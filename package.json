@@ -1,0 +1,36 @@
+{
+  "name": "@deanmikan/gohighlevel-cli",
+  "version": "0.1.0",
+  "description": "Read-only GoHighLevel CLI for OB1",
+  "type": "module",
+  "bin": {
+    "gohighlevel": "./dist/src/index.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepack": "npm run clean && npm run build",
+    "test": "npm run clean && npm run build && node --test dist/test/*.test.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/deanmikan/gohighlevel-cli"
+  },
+  "dependencies": {
+    "@gohighlevel/api-client": "3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -26,6 +26,9 @@
     "type": "git",
     "url": "https://github.com/deanmikan/gohighlevel-cli"
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "dependencies": {
     "@gohighlevel/api-client": "3.0.0"
   },

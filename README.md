@@ -54,6 +54,13 @@ npm run typecheck
 npm pack --dry-run
 ```
 
-The package is not yet published or wired into OB1. A real authenticated read
-with a view-only PIT is the remaining acceptance gate for this walking
-skeleton.
+## Distribution
+
+The source is public at
+[`deanmikan/gohighlevel-cli`](https://github.com/deanmikan/gohighlevel-cli),
+and releases publish `@deanmikan/gohighlevel-cli` to GitHub Packages through a
+repository-scoped GitHub Actions token.
+
+OB1 pins the package for its agent and workspace runtimes. A real authenticated
+read with a view-only PIT and its fixed Location ID is the remaining provider
+acceptance gate for this walking skeleton.

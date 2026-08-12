@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { runCli } from "../src/cli.js"
 import type { ContactsReader } from "../src/commands/contacts.js"
+import type { ConversationsReader } from "../src/commands/conversations.js"
 import type { OpportunitiesReader } from "../src/commands/opportunities.js"
 
 function fakeContactsReader(overrides: Partial<ContactsReader>): ContactsReader {
@@ -780,5 +781,207 @@ describe("opportunities", () => {
 
     assert.equal(exitCode, 2)
     assert.match(stderr.join(""), /Unknown command: opportunities advanced-search/)
+  })
+})
+
+describe("conversations", () => {
+  function reader(overrides: Partial<ConversationsReader> = {}): ConversationsReader {
+    const unexpected = (method: string) => () =>
+      assert.fail(`unexpected conversations reader call: ${method}`)
+    return {
+      search: overrides.search ?? unexpected("search"),
+      get: overrides.get ?? unexpected("get"),
+      listMessages: overrides.listMessages ?? unexpected("listMessages"),
+      listCustomSubtypes: overrides.listCustomSubtypes ?? unexpected("listCustomSubtypes"),
+      getUnsubscriptionStatus: overrides.getUnsubscriptionStatus ?? unexpected("getUnsubscriptionStatus"),
+    }
+  }
+
+  it("searches conversations with named filters and the fixed location", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["conversations", "search", "--query", "invoice", "--contact-id", "c-1", "--limit", "10"],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async search(input) {
+              calls.push(input)
+              return { conversations: [{ id: "conv-1" }], total: 1 }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [
+      { locationId: "location-123", limit: 10, query: "invoice", contactId: "c-1" },
+    ])
+    assert.equal(JSON.parse(stdout.join("")).operation, "conversations.search")
+  })
+
+  it("gets one conversation by id", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["conversations", "get", "--conversation-id", "conv-9"],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async get(input) {
+              calls.push(input)
+              return { conversation: { id: "conv-9" } }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ conversationId: "conv-9" }])
+    assert.equal(JSON.parse(stdout.join("")).operation, "conversations.get")
+  })
+
+  it("lists messages with bounded limit and surfaces the provider cursor", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["conversations", "messages", "list", "--conversation-id", "conv-1", "--limit", "5"],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async listMessages(input) {
+              calls.push(input)
+              return {
+                messages: [{ id: "m-1" }],
+                lastMessageId: "m-1",
+                nextPage: true,
+              }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ conversationId: "conv-1", limit: 5 }])
+    const envelope = JSON.parse(stdout.join(""))
+    assert.equal(envelope.operation, "conversations.messages.list")
+    assert.deepEqual(envelope.pagination, {
+      hasMore: true,
+      next: { fromId: "m-1" },
+      limit: 5,
+    })
+  })
+
+  it("continues message pagination from a last-message cursor", async () => {
+    const calls: unknown[] = []
+    const { io } = createIo()
+
+    const exitCode = await runCli(
+      [
+        "conversations",
+        "messages",
+        "list",
+        "--conversation-id",
+        "conv-1",
+        "--last-message-id",
+        "m-20",
+      ],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async listMessages(input) {
+              calls.push(input)
+              return { messages: [], lastMessageId: "m-20", nextPage: false }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ conversationId: "conv-1", limit: 20, lastMessageId: "m-20" }])
+  })
+
+  it("lists custom subtypes and reads unsubscription status", async () => {
+    const { io, stdout } = createIo()
+    const calls: unknown[] = []
+
+    let exitCode = await runCli(
+      ["conversations", "custom-subtypes", "list"],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async listCustomSubtypes(input) {
+              calls.push(input)
+              return { customSubtypes: [{ id: "cm-1" }] }
+            },
+          }),
+      },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "conversations.custom-subtypes.list")
+    assert.deepEqual(calls, [{ locationId: "location-123" }])
+
+    exitCode = await runCli(
+      ["conversations", "unsubscription", "get", "--contact-id", "c-1", "--email", "a@example.test"],
+      validEnv,
+      {
+        createConversationsReader: () =>
+          reader({
+            async getUnsubscriptionStatus(input) {
+              calls.push(input)
+              return { email: "a@example.test", unsubscribed: false }
+            },
+          }),
+      },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "conversations.unsubscription.get")
+    assert.deepEqual(calls[1], {
+      locationId: "location-123",
+      contactId: "c-1",
+      email: "a@example.test",
+    })
+  })
+
+  it("rejects conversation write-shaped commands", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    for (const command of [
+      ["conversations", "send"],
+      ["conversations", "reply"],
+      ["conversations", "messages", "upload"],
+      ["conversations", "export"],
+      ["conversations", "unsubscribe"],
+    ]) {
+      const exitCode = await runCli(
+        command,
+        validEnv,
+        {
+          createConversationsReader: () => {
+            clientCreated = true
+            throw new Error("must not be called")
+          },
+        },
+        io,
+      )
+      assert.equal(exitCode, 2, command.join(" "))
+      assert.equal(clientCreated, false)
+      assert.match(stderr.join(""), /Unknown command/)
+    }
   })
 })

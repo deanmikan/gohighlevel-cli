@@ -7,6 +7,13 @@ import type {
   ContactsTaskGetInput,
 } from "./commands/contacts.js"
 import type {
+  ConversationsSearchInput,
+  ConversationGetInput,
+  ConversationsReader,
+  MessagesListInput,
+  UnsubscriptionGetInput,
+} from "./commands/conversations.js"
+import type {
   OpportunitiesGetInput,
   OpportunitiesListInput,
   OpportunitiesReader,
@@ -31,6 +38,16 @@ interface HighLevelOpportunitiesClient {
     getOpportunity(input: OpportunitiesGetInput): Promise<unknown>
     getPipelines(input: { locationId: string }): Promise<unknown>
     getLostReason(input: OpportunitiesListInput): Promise<unknown>
+  }
+}
+
+interface HighLevelConversationsClient {
+  conversations: {
+    searchConversation(input: ConversationsSearchInput): Promise<unknown>
+    getConversation(input: ConversationGetInput): Promise<unknown>
+    getMessages(input: MessagesListInput): Promise<unknown>
+    getAllCustomSubtypes(input: { locationId: string }): Promise<unknown>
+    getContactUnsubscriptionStatus(input: UnsubscriptionGetInput): Promise<unknown>
   }
 }
 
@@ -94,4 +111,32 @@ export function createHighLevelOpportunitiesReader(
   privateIntegrationToken: string,
 ): OpportunitiesReader {
   return createOpportunitiesReaderFromClient(createSdkClient(privateIntegrationToken))
+}
+
+export function createConversationsReaderFromClient(
+  client: HighLevelConversationsClient,
+): ConversationsReader {
+  return {
+    search(input: ConversationsSearchInput) {
+      return client.conversations.searchConversation(input)
+    },
+    get(input: ConversationGetInput) {
+      return client.conversations.getConversation(input)
+    },
+    listMessages(input: MessagesListInput) {
+      return client.conversations.getMessages(input)
+    },
+    listCustomSubtypes(input: { locationId: string }) {
+      return client.conversations.getAllCustomSubtypes(input)
+    },
+    getUnsubscriptionStatus(input: UnsubscriptionGetInput) {
+      return client.conversations.getContactUnsubscriptionStatus(input)
+    },
+  }
+}
+
+export function createHighLevelConversationsReader(
+  privateIntegrationToken: string,
+): ConversationsReader {
+  return createConversationsReaderFromClient(createSdkClient(privateIntegrationToken))
 }

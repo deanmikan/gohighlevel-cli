@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   createContactsReaderFromClient,
+  createConversationsReaderFromClient,
   createOpportunitiesReaderFromClient,
 } from "../src/highlevel.js"
 
@@ -134,5 +135,65 @@ describe("opportunities adapter", () => {
     assert.deepEqual(calls.getOpportunity, [{ id: "o-1" }])
     assert.deepEqual(calls.getPipelines, [{ locationId: "location-123" }])
     assert.deepEqual(calls.getLostReason, [{ locationId: "location-123", limit: 10 }])
+  })
+})
+
+describe("conversations adapter", () => {
+  it("adapts every conversations read to the official SDK method", async () => {
+    interface ConversationsCalls {
+      searchConversation: unknown[]
+      getConversation: unknown[]
+      getMessages: unknown[]
+      getAllCustomSubtypes: unknown[]
+      getContactUnsubscriptionStatus: unknown[]
+    }
+    const calls: ConversationsCalls = {
+      searchConversation: [],
+      getConversation: [],
+      getMessages: [],
+      getAllCustomSubtypes: [],
+      getContactUnsubscriptionStatus: [],
+    }
+    const client = {
+      conversations: {
+        async searchConversation(input: unknown) {
+          calls.searchConversation.push(input)
+          return { conversations: [] }
+        },
+        async getConversation(input: unknown) {
+          calls.getConversation.push(input)
+          return { conversation: { id: "conv-1" } }
+        },
+        async getMessages(input: unknown) {
+          calls.getMessages.push(input)
+          return { messages: [] }
+        },
+        async getAllCustomSubtypes(input: unknown) {
+          calls.getAllCustomSubtypes.push(input)
+          return { customSubtypes: [] }
+        },
+        async getContactUnsubscriptionStatus(input: unknown) {
+          calls.getContactUnsubscriptionStatus.push(input)
+          return { unsubscribed: false }
+        },
+      },
+    }
+    const reader = createConversationsReaderFromClient(client as never)
+
+    await reader.search({ locationId: "location-123", query: "hi", limit: 10 })
+    await reader.get({ conversationId: "conv-1" })
+    await reader.listMessages({ conversationId: "conv-1", limit: 5 })
+    await reader.listCustomSubtypes({ locationId: "location-123" })
+    await reader.getUnsubscriptionStatus({ locationId: "location-123", contactId: "c-1" })
+
+    assert.deepEqual(calls.searchConversation, [
+      { locationId: "location-123", query: "hi", limit: 10 },
+    ])
+    assert.deepEqual(calls.getConversation, [{ conversationId: "conv-1" }])
+    assert.deepEqual(calls.getMessages, [{ conversationId: "conv-1", limit: 5 }])
+    assert.deepEqual(calls.getAllCustomSubtypes, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getContactUnsubscriptionStatus, [
+      { locationId: "location-123", contactId: "c-1" },
+    ])
   })
 })

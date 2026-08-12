@@ -1,4 +1,5 @@
 import { CONTACTS_OPERATIONS, type ContactsReader } from "./commands/contacts.js"
+import { CONVERSATIONS_OPERATIONS, type ConversationsReader } from "./commands/conversations.js"
 import {
   OPPORTUNITIES_OPERATIONS,
   type OpportunitiesReader,
@@ -13,6 +14,7 @@ import type { Environment, Io } from "./crm/types.js"
 interface Dependencies {
   createContactsReader?(privateIntegrationToken: string): ContactsReader
   createOpportunitiesReader?(privateIntegrationToken: string): OpportunitiesReader
+  createConversationsReader?(privateIntegrationToken: string): ConversationsReader
 }
 
 function defaultIo(): Io {
@@ -155,6 +157,16 @@ async function dispatch(
       const values = parseArgs(flagTokens, handler.specs)
       const reader = (dependencies.createOpportunitiesReader ??
         (await import("./highlevel.js")).createHighLevelOpportunitiesReader)(
+        connection.privateIntegrationToken,
+      )
+      return handler.run(values, connection, reader)
+    }
+    case "conversations": {
+      const handler = CONVERSATIONS_OPERATIONS[key]
+      if (!handler) throw unknownCommand(domain, command)
+      const values = parseArgs(flagTokens, handler.specs)
+      const reader = (dependencies.createConversationsReader ??
+        (await import("./highlevel.js")).createHighLevelConversationsReader)(
         connection.privateIntegrationToken,
       )
       return handler.run(values, connection, reader)

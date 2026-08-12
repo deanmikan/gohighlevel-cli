@@ -165,6 +165,13 @@ describe("operation registry", () => {
     assert.equal(findOperation("contacts", ["explode"]), undefined)
     assert.equal(findOperation("metadata", ["users", "search"]), undefined)
   })
+
+  it("keeps sdk-gap message reads out of the dispatch surface", () => {
+    // getMessage/getEmailById cannot carry their id through the typed SDK.
+    assert.equal(findOperation("conversations", ["messages", "get"]), undefined)
+    assert.equal(findOperation("conversations", ["messages", "email", "get"]), undefined)
+    assert.equal(findOperation("conversations", ["messages", "email-by-id"]), undefined)
+  })
 })
 
 function boundedLimit(pagination: PaginationContract): { default: number; max: number } | null {

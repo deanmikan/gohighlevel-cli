@@ -1,17 +1,18 @@
+import { CONTACTS_OPERATIONS, type ContactsReader } from "./commands/contacts.js"
 import {
-  CONTACTS_LIST_SPECS,
-  extractContactsListPagination,
-  type ContactsReader,
-} from "./commands/contacts.js"
-import { readConnection } from "./crm/env.js"
+  OPPORTUNITIES_OPERATIONS,
+  type OpportunitiesReader,
+} from "./commands/opportunities.js"
+import { readConnection, type Connection } from "./crm/env.js"
 import { CliError, writeProviderError } from "./crm/errors.js"
-import { buildEnvelope, writeJson } from "./crm/output.js"
-import { isFlagToken, parseArgs } from "./crm/parse.js"
+import { buildEnvelope, writeJson, type PaginationMetadata } from "./crm/output.js"
+import { isFlagToken, parseArgs, type ParsedValue } from "./crm/parse.js"
 import { DOMAINS, findOperation, OPERATIONS, type Domain } from "./crm/registry.js"
 import type { Environment, Io } from "./crm/types.js"
 
 interface Dependencies {
   createContactsReader?(privateIntegrationToken: string): ContactsReader
+  createOpportunitiesReader?(privateIntegrationToken: string): OpportunitiesReader
 }
 
 function defaultIo(): Io {
@@ -109,7 +110,15 @@ export async function runCli(
   }
 
   try {
-    return await dispatch(operation.domain, operation.command, flagTokens, environment, dependencies, io)
+    const { request, data, pagination } = await dispatch(
+      domain as Domain,
+      command,
+      flagTokens,
+      environment,
+      dependencies,
+    )
+    writeJson(io.stdout, buildEnvelope(operationName(domain as Domain, command), request, data, pagination))
+    return 0
   } catch (error) {
     if (error instanceof CliError) {
       writeJson(io.stderr, { error: { code: error.code, message: error.message } })
@@ -125,44 +134,44 @@ async function dispatch(
   flagTokens: string[],
   environment: Environment,
   dependencies: Dependencies,
-  io: Io,
-): Promise<number> {
+): Promise<{ request: Record<string, unknown>; data: unknown; pagination?: PaginationMetadata }> {
+  const key = command.join("/")
+  const connection = readConnection(environment)
+
   switch (domain) {
-    case "contacts":
-      return dispatchContacts(command, flagTokens, environment, dependencies, io)
-    default:
-      throw new CliError(
-        "invalid_arguments",
-        `Unknown command: ${domain} ${command.join(" ")}. Run "gohighlevel --help" for supported commands.`,
-        2,
+    case "contacts": {
+      const handler = CONTACTS_OPERATIONS[key]
+      if (!handler) throw unknownCommand(domain, command)
+      const values = parseArgs(flagTokens, handler.specs)
+      const reader = (dependencies.createContactsReader ??
+        (await import("./highlevel.js")).createHighLevelContactsReader)(
+        connection.privateIntegrationToken,
       )
+      return handler.run(values, connection, reader)
+    }
+    case "opportunities": {
+      const handler = OPPORTUNITIES_OPERATIONS[key]
+      if (!handler) throw unknownCommand(domain, command)
+      const values = parseArgs(flagTokens, handler.specs)
+      const reader = (dependencies.createOpportunitiesReader ??
+        (await import("./highlevel.js")).createHighLevelOpportunitiesReader)(
+        connection.privateIntegrationToken,
+      )
+      return handler.run(values, connection, reader)
+    }
+    default:
+      throw unknownCommand(domain, command)
   }
 }
 
-async function dispatchContacts(
-  command: string[],
-  flagTokens: string[],
-  environment: Environment,
-  dependencies: Dependencies,
-  io: Io,
-): Promise<number> {
-  if (command.length !== 1 || command[0] !== "list") {
-    throw new CliError(
-      "invalid_arguments",
-      `Unknown command: contacts ${command.join(" ")}. Run "gohighlevel --help" for supported commands.`,
-      2,
-    )
-  }
+function operationName(domain: Domain, command: string[]): string {
+  return `${domain}.${command.join(".")}`
+}
 
-  const values = parseArgs(flagTokens, CONTACTS_LIST_SPECS)
-  const limit = Number(values["--limit"])
-  const { privateIntegrationToken, locationId } = readConnection(environment)
-  const createContactsReader =
-    dependencies.createContactsReader ??
-    (await import("./highlevel.js")).createHighLevelContactsReader
-  const data = await createContactsReader(privateIntegrationToken).list({ locationId, limit })
-  const pagination = extractContactsListPagination(data)
-
-  writeJson(io.stdout, buildEnvelope("contacts.list", { locationId, limit }, data, pagination))
-  return 0
+function unknownCommand(domain: Domain, command: string[]): CliError {
+  return new CliError(
+    "invalid_arguments",
+    `Unknown command: ${domain} ${command.join(" ")}. Run "gohighlevel --help" for supported commands.`,
+    2,
+  )
 }

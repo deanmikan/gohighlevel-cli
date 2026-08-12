@@ -2,10 +2,10 @@ import { CliError } from "./errors.js"
 
 export type OptionSpec =
   | { flag: string; kind: "int"; min: number; max: number; default?: number }
-  | { flag: string; kind: "id"; label: string }
-  | { flag: string; kind: "string"; label: string }
-  | { flag: string; kind: "date-iso"; label: string }
-  | { flag: string; kind: "epoch-ms"; label: string }
+  | { flag: string; kind: "id"; label: string; required?: boolean }
+  | { flag: string; kind: "string"; label: string; required?: boolean }
+  | { flag: string; kind: "date-iso"; label: string; required?: boolean }
+  | { flag: string; kind: "epoch-ms"; label: string; required?: boolean }
   | { flag: string; kind: "boolean"; label: string }
 
 export type ParsedValue = string | number | boolean
@@ -68,12 +68,16 @@ export function parseArgs(args: readonly string[], specs: readonly OptionSpec[])
   }
 
   for (const spec of specs) {
-    if (values[spec.flag] === undefined) {
+    if (values[spec.flag] === undefined && isRequired(spec)) {
       throw new CliError("invalid_arguments", `Missing required option: ${spec.flag}`, 2)
     }
   }
 
   return values
+}
+
+function isRequired(spec: OptionSpec): boolean {
+  return "required" in spec && spec.required === true
 }
 
 function parseValue(spec: Exclude<OptionSpec, { kind: "boolean" }>, raw: string | undefined): ParsedValue {

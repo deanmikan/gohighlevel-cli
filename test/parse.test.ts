@@ -4,7 +4,7 @@ import { CliError } from "../src/crm/errors.js"
 import { LOCATION_OVERRIDE_FLAGS, parseArgs, type OptionSpec } from "../src/crm/parse.js"
 
 const CONTACT_GET_SPECS: readonly OptionSpec[] = [
-  { flag: "--contact-id", kind: "id", label: "contact id" },
+  { flag: "--contact-id", kind: "id", label: "contact id", required: true },
   { flag: "--limit", kind: "int", min: 1, max: 100, default: 20 },
   { flag: "--query", kind: "string", label: "search query" },
   { flag: "--date", kind: "date-iso", label: "start date" },
@@ -12,12 +12,12 @@ const CONTACT_GET_SPECS: readonly OptionSpec[] = [
 ]
 
 const LIMIT_AND_ID_SPECS: readonly OptionSpec[] = [
-  { flag: "--contact-id", kind: "id", label: "contact id" },
+  { flag: "--contact-id", kind: "id", label: "contact id", required: true },
   { flag: "--limit", kind: "int", min: 1, max: 100, default: 20 },
 ]
 
 const DATE_AND_ID_SPECS: readonly OptionSpec[] = [
-  { flag: "--contact-id", kind: "id", label: "contact id" },
+  { flag: "--contact-id", kind: "id", label: "contact id", required: true },
   { flag: "--date", kind: "date-iso", label: "start date" },
 ]
 

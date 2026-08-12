@@ -4,6 +4,7 @@ import {
   createCalendarsReaderFromClient,
   createContactsReaderFromClient,
   createConversationsReaderFromClient,
+  createMetadataReaderFromClient,
   createOpportunitiesReaderFromClient,
 } from "../src/highlevel.js"
 
@@ -322,5 +323,159 @@ describe("calendars adapter", () => {
       { locationId: "location-123", userId: "u-1", limit: 10, skip: 0 },
     ])
     assert.deepEqual(calls.getScheduleById, [{ id: "s-1" }])
+  })
+})
+
+describe("metadata adapter", () => {
+  it("adapts every metadata read to the official SDK method", async () => {
+    interface MetadataCalls {
+      getUserByLocation: unknown[]
+      getUser: unknown[]
+      getLocation: unknown[]
+      getLocationTags: unknown[]
+      getTagById: unknown[]
+      getCustomFields: unknown[]
+      getCustomField: unknown[]
+      getCustomValues: unknown[]
+      getCustomValue: unknown[]
+      taskSearch: unknown[]
+      getRelationsByRecordId: unknown[]
+      getAssociationKeyByKeyName: unknown[]
+      getAssociationByObjectKeys: unknown[]
+      getAssociationByID: unknown[]
+    }
+    const calls: MetadataCalls = {
+      getUserByLocation: [],
+      getUser: [],
+      getLocation: [],
+      getLocationTags: [],
+      getTagById: [],
+      getCustomFields: [],
+      getCustomField: [],
+      getCustomValues: [],
+      getCustomValue: [],
+      taskSearch: [],
+      getRelationsByRecordId: [],
+      getAssociationKeyByKeyName: [],
+      getAssociationByObjectKeys: [],
+      getAssociationByID: [],
+    }
+    const client = {
+      users: {
+        async getUserByLocation(input: unknown) {
+          calls.getUserByLocation.push(input)
+          return { users: [] }
+        },
+        async getUser(input: unknown) {
+          calls.getUser.push(input)
+          return { user: {} }
+        },
+      },
+      locations: {
+        async getLocation(input: unknown) {
+          calls.getLocation.push(input)
+          return { location: {} }
+        },
+        async getLocationTags(input: unknown) {
+          calls.getLocationTags.push(input)
+          return { tags: [] }
+        },
+        async getTagById(input: unknown) {
+          calls.getTagById.push(input)
+          return { tag: {} }
+        },
+        async getCustomFields(input: unknown) {
+          calls.getCustomFields.push(input)
+          return { customFields: [] }
+        },
+        async getCustomField(input: unknown) {
+          calls.getCustomField.push(input)
+          return { customField: {} }
+        },
+        async getCustomValues(input: unknown) {
+          calls.getCustomValues.push(input)
+          return { customFieldValues: [] }
+        },
+        async getCustomValue(input: unknown) {
+          calls.getCustomValue.push(input)
+          return { customFieldValue: {} }
+        },
+        async taskSearch(input: unknown, body: unknown) {
+          calls.taskSearch.push([input, body])
+          return { tasks: [] }
+        },
+      },
+      associations: {
+        async getRelationsByRecordId(input: unknown) {
+          calls.getRelationsByRecordId.push(input)
+          return { relationships: [] }
+        },
+        async getAssociationKeyByKeyName(input: unknown) {
+          calls.getAssociationKeyByKeyName.push(input)
+          return { associationKey: {} }
+        },
+        async getAssociationByObjectKeys(input: unknown) {
+          calls.getAssociationByObjectKeys.push(input)
+          return { associationByObjectKeys: [] }
+        },
+        async getAssociationByID(input: unknown) {
+          calls.getAssociationByID.push(input)
+          return { association: {} }
+        },
+      },
+    }
+    const reader = createMetadataReaderFromClient(client as never)
+
+    await reader.getUserByLocation({ locationId: "location-123" })
+    await reader.getUser({ userId: "u-1" })
+    await reader.getLocation({ locationId: "location-123" })
+    await reader.listTags({ locationId: "location-123" })
+    await reader.getTag({ locationId: "location-123", tagId: "tag-1" })
+    await reader.listCustomFields({ locationId: "location-123" })
+    await reader.getCustomField({ locationId: "location-123", id: "cf-1" })
+    await reader.listCustomValues({ locationId: "location-123" })
+    await reader.getCustomValue({ locationId: "location-123", id: "cv-1" })
+    await reader.searchTasks({
+      locationId: "location-123",
+      query: "call",
+      contactId: "c-1",
+      completed: true,
+      limit: 10,
+    })
+    await reader.listRelationsByRecord({
+      recordId: "rec-1",
+      locationId: "location-123",
+      skip: 0,
+      limit: 20,
+    })
+    await reader.getAssociationKey({ keyName: "contact-opportunity", locationId: "location-123" })
+    await reader.getAssociationByObjectKeys({ objectKey: "contact:c-1", locationId: "location-123" })
+    await reader.getAssociation({ associationId: "a-1" })
+
+    assert.deepEqual(calls.getUserByLocation, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getUser, [{ userId: "u-1" }])
+    assert.deepEqual(calls.getLocation, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getLocationTags, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getTagById, [{ locationId: "location-123", tagId: "tag-1" }])
+    assert.deepEqual(calls.getCustomFields, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getCustomField, [{ locationId: "location-123", id: "cf-1" }])
+    assert.deepEqual(calls.getCustomValues, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getCustomValue, [{ locationId: "location-123", id: "cv-1" }])
+    assert.deepEqual(calls.taskSearch, [
+      [
+        { locationId: "location-123" },
+        { limit: 10, query: "call", contactId: ["c-1"], completed: true },
+      ],
+    ])
+    assert.deepEqual(calls.getRelationsByRecordId, [
+      { recordId: "rec-1", locationId: "location-123", skip: 0, limit: 20 },
+    ])
+    assert.deepEqual(calls.getAssociationKeyByKeyName, [
+      { keyName: "contact-opportunity", locationId: "location-123" },
+    ])
+    assert.deepEqual(calls.getAssociationByObjectKeys, [
+      { objectKey: "contact:c-1", locationId: "location-123" },
+    ])
+    assert.deepEqual(calls.getAssociationByID, [{ associationId: "a-1" }])
   })
 })

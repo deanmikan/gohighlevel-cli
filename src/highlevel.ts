@@ -27,6 +27,18 @@ import type {
   UnsubscriptionGetInput,
 } from "./commands/conversations.js"
 import type {
+  MetadataAssociationInput,
+  MetadataIdInput,
+  MetadataKeyInput,
+  MetadataLocationInput,
+  MetadataObjectKeysInput,
+  MetadataReader,
+  MetadataRelationsInput,
+  MetadataTagIdInput,
+  MetadataTasksSearchInput,
+  MetadataUserIdInput,
+} from "./commands/metadata.js"
+import type {
   OpportunitiesGetInput,
   OpportunitiesListInput,
   OpportunitiesReader,
@@ -78,6 +90,29 @@ interface HighLevelCalendarsClient {
     findEventNotification(input: FindEventNotificationInput): Promise<unknown>
     getAllSchedules(input: SchedulesListInput): Promise<unknown>
     getScheduleById(input: ScheduleGetInput): Promise<unknown>
+  }
+}
+
+interface HighLevelMetadataClient {
+  users: {
+    getUserByLocation(input: MetadataLocationInput): Promise<unknown>
+    getUser(input: MetadataUserIdInput): Promise<unknown>
+  }
+  locations: {
+    getLocation(input: MetadataLocationInput): Promise<unknown>
+    getLocationTags(input: MetadataLocationInput): Promise<unknown>
+    getTagById(input: MetadataTagIdInput): Promise<unknown>
+    getCustomFields(input: MetadataLocationInput): Promise<unknown>
+    getCustomField(input: MetadataIdInput): Promise<unknown>
+    getCustomValues(input: MetadataLocationInput): Promise<unknown>
+    getCustomValue(input: MetadataIdInput): Promise<unknown>
+    taskSearch(input: MetadataLocationInput, body: Record<string, unknown>): Promise<unknown>
+  }
+  associations: {
+    getRelationsByRecordId(input: MetadataRelationsInput): Promise<unknown>
+    getAssociationKeyByKeyName(input: MetadataKeyInput): Promise<unknown>
+    getAssociationByObjectKeys(input: MetadataObjectKeysInput): Promise<unknown>
+    getAssociationByID(input: MetadataAssociationInput): Promise<unknown>
   }
 }
 
@@ -216,4 +251,60 @@ export function createHighLevelCalendarsReader(
   privateIntegrationToken: string,
 ): CalendarsReader {
   return createCalendarsReaderFromClient(createSdkClient(privateIntegrationToken))
+}
+
+export function createMetadataReaderFromClient(client: HighLevelMetadataClient): MetadataReader {
+  return {
+    getUserByLocation(input: MetadataLocationInput) {
+      return client.users.getUserByLocation(input)
+    },
+    getUser(input: MetadataUserIdInput) {
+      return client.users.getUser(input)
+    },
+    getLocation(input: MetadataLocationInput) {
+      return client.locations.getLocation(input)
+    },
+    listTags(input: MetadataLocationInput) {
+      return client.locations.getLocationTags(input)
+    },
+    getTag(input: MetadataTagIdInput) {
+      return client.locations.getTagById(input)
+    },
+    listCustomFields(input: MetadataLocationInput) {
+      return client.locations.getCustomFields(input)
+    },
+    getCustomField(input: MetadataIdInput) {
+      return client.locations.getCustomField(input)
+    },
+    listCustomValues(input: MetadataLocationInput) {
+      return client.locations.getCustomValues(input)
+    },
+    getCustomValue(input: MetadataIdInput) {
+      return client.locations.getCustomValue(input)
+    },
+    searchTasks(input: MetadataTasksSearchInput) {
+      const body: Record<string, unknown> = { limit: input.limit }
+      if (input.query !== undefined) body.query = input.query
+      if (input.contactId !== undefined) body.contactId = [input.contactId]
+      if (input.assignedTo !== undefined) body.assignedTo = [input.assignedTo]
+      if (input.completed !== undefined) body.completed = input.completed
+      return client.locations.taskSearch({ locationId: input.locationId }, body)
+    },
+    listRelationsByRecord(input: MetadataRelationsInput) {
+      return client.associations.getRelationsByRecordId(input)
+    },
+    getAssociationKey(input: MetadataKeyInput) {
+      return client.associations.getAssociationKeyByKeyName(input)
+    },
+    getAssociationByObjectKeys(input: MetadataObjectKeysInput) {
+      return client.associations.getAssociationByObjectKeys(input)
+    },
+    getAssociation(input: MetadataAssociationInput) {
+      return client.associations.getAssociationByID(input)
+    },
+  }
+}
+
+export function createHighLevelMetadataReader(privateIntegrationToken: string): MetadataReader {
+  return createMetadataReaderFromClient(createSdkClient(privateIntegrationToken))
 }

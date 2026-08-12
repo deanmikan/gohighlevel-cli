@@ -172,6 +172,13 @@ describe("operation registry", () => {
     assert.equal(findOperation("conversations", ["messages", "email", "get"]), undefined)
     assert.equal(findOperation("conversations", ["messages", "email-by-id"]), undefined)
   })
+
+  it("keeps auth-gap agency user search out of the dispatch surface", () => {
+    // searchUsers/filterUsersByEmail require companyId (agency scope).
+    assert.equal(findOperation("metadata", ["users", "search"]), undefined)
+    assert.equal(findOperation("metadata", ["users", "filter-by-email"]), undefined)
+    assert.equal(findOperation("metadata", ["locations", "search"]), undefined)
+  })
 })
 
 function boundedLimit(pagination: PaginationContract): { default: number; max: number } | null {

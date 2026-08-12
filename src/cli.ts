@@ -1,6 +1,7 @@
 import { CALENDARS_OPERATIONS, type CalendarsReader } from "./commands/calendars.js"
 import { CONTACTS_OPERATIONS, type ContactsReader } from "./commands/contacts.js"
 import { CONVERSATIONS_OPERATIONS, type ConversationsReader } from "./commands/conversations.js"
+import { METADATA_OPERATIONS, type MetadataReader } from "./commands/metadata.js"
 import {
   OPPORTUNITIES_OPERATIONS,
   type OpportunitiesReader,
@@ -17,6 +18,7 @@ interface Dependencies {
   createOpportunitiesReader?(privateIntegrationToken: string): OpportunitiesReader
   createConversationsReader?(privateIntegrationToken: string): ConversationsReader
   createCalendarsReader?(privateIntegrationToken: string): CalendarsReader
+  createMetadataReader?(privateIntegrationToken: string): MetadataReader
 }
 
 function defaultIo(): Io {
@@ -183,6 +185,17 @@ async function dispatch(
       handler.validate?.(values)
       const reader = (dependencies.createCalendarsReader ??
         (await import("./highlevel.js")).createHighLevelCalendarsReader)(
+        connection.privateIntegrationToken,
+      )
+      return handler.run(values, connection, reader)
+    }
+    case "metadata": {
+      const handler = METADATA_OPERATIONS[key]
+      if (!handler) throw unknownCommand(domain, command)
+      const values = parseArgs(flagTokens, handler.specs)
+      handler.validate?.(values)
+      const reader = (dependencies.createMetadataReader ??
+        (await import("./highlevel.js")).createHighLevelMetadataReader)(
         connection.privateIntegrationToken,
       )
       return handler.run(values, connection, reader)

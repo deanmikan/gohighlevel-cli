@@ -4,6 +4,7 @@ import { runCli } from "../src/cli.js"
 import type { CalendarsReader } from "../src/commands/calendars.js"
 import type { ContactsReader } from "../src/commands/contacts.js"
 import type { ConversationsReader } from "../src/commands/conversations.js"
+import type { MetadataReader } from "../src/commands/metadata.js"
 import type { OpportunitiesReader } from "../src/commands/opportunities.js"
 
 function fakeContactsReader(overrides: Partial<ContactsReader>): ContactsReader {
@@ -1320,6 +1321,269 @@ describe("calendars", () => {
         validEnv,
         {
           createCalendarsReader: () => {
+            clientCreated = true
+            throw new Error("must not be called")
+          },
+        },
+        io,
+      )
+      assert.equal(exitCode, 2, command.join(" "))
+      assert.equal(clientCreated, false)
+      assert.match(stderr.join(""), /Unknown command/)
+    }
+  })
+})
+
+describe("metadata", () => {
+  function reader(overrides: Partial<MetadataReader> = {}): MetadataReader {
+    const unexpected = (method: string) => () =>
+      assert.fail(`unexpected metadata reader call: ${method}`)
+    return {
+      getUserByLocation: overrides.getUserByLocation ?? unexpected("getUserByLocation"),
+      getUser: overrides.getUser ?? unexpected("getUser"),
+      getLocation: overrides.getLocation ?? unexpected("getLocation"),
+      listTags: overrides.listTags ?? unexpected("listTags"),
+      getTag: overrides.getTag ?? unexpected("getTag"),
+      listCustomFields: overrides.listCustomFields ?? unexpected("listCustomFields"),
+      getCustomField: overrides.getCustomField ?? unexpected("getCustomField"),
+      listCustomValues: overrides.listCustomValues ?? unexpected("listCustomValues"),
+      getCustomValue: overrides.getCustomValue ?? unexpected("getCustomValue"),
+      searchTasks: overrides.searchTasks ?? unexpected("searchTasks"),
+      listRelationsByRecord: overrides.listRelationsByRecord ?? unexpected("listRelationsByRecord"),
+      getAssociationKey: overrides.getAssociationKey ?? unexpected("getAssociationKey"),
+      getAssociationByObjectKeys:
+        overrides.getAssociationByObjectKeys ?? unexpected("getAssociationByObjectKeys"),
+      getAssociation: overrides.getAssociation ?? unexpected("getAssociation"),
+    }
+  }
+
+  it("reads users, location, tags, and custom fields with the fixed location", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+    const fake = reader({
+      async getUserByLocation(input) {
+        calls.push(["getUserByLocation", input])
+        return { users: [{ id: "u-1" }] }
+      },
+      async getUser(input) {
+        calls.push(["getUser", input])
+        return { user: { id: "u-1" } }
+      },
+      async getLocation(input) {
+        calls.push(["getLocation", input])
+        return { location: { id: "location-123" } }
+      },
+      async listTags(input) {
+        calls.push(["listTags", input])
+        return { tags: [] }
+      },
+      async listCustomFields(input) {
+        calls.push(["listCustomFields", input])
+        return { customFields: [] }
+      },
+      async listCustomValues(input) {
+        calls.push(["listCustomValues", input])
+        return { customFieldValues: [] }
+      },
+    })
+
+    const scenarios = [
+      { args: ["metadata", "users", "get-by-location", "--json"], operation: "metadata.users.get-by-location" },
+      { args: ["metadata", "users", "get", "--user-id", "u-1", "--json"], operation: "metadata.users.get" },
+      { args: ["metadata", "location", "get", "--json"], operation: "metadata.location.get" },
+      { args: ["metadata", "tags", "list", "--json"], operation: "metadata.tags.list" },
+      { args: ["metadata", "custom-fields", "list", "--json"], operation: "metadata.custom-fields.list" },
+      { args: ["metadata", "custom-values", "list", "--json"], operation: "metadata.custom-values.list" },
+    ]
+
+    for (const scenario of scenarios) {
+      const exitCode = await runCli(
+        scenario.args,
+        validEnv,
+        { createMetadataReader: () => fake },
+        io,
+      )
+      assert.equal(exitCode, 0, scenario.operation)
+      assert.equal(JSON.parse(stdout.pop() ?? "").operation, scenario.operation)
+    }
+
+    assert.deepEqual(calls[0], ["getUserByLocation", { locationId: "location-123" }])
+    assert.deepEqual(calls[1], ["getUser", { userId: "u-1" }])
+    assert.deepEqual(calls[2], ["getLocation", { locationId: "location-123" }])
+    assert.deepEqual(calls[3], ["listTags", { locationId: "location-123" }])
+    assert.deepEqual(calls[4], ["listCustomFields", { locationId: "location-123" }])
+    assert.deepEqual(calls[5], ["listCustomValues", { locationId: "location-123" }])
+  })
+
+  it("gets a tag, custom field, and custom value by id", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+    const fake = reader({
+      async getTag(input) {
+        calls.push(input)
+        return { tag: {} }
+      },
+      async getCustomField(input) {
+        calls.push(input)
+        return { customField: {} }
+      },
+      async getCustomValue(input) {
+        calls.push(input)
+        return { customFieldValue: {} }
+      },
+    })
+
+    let exitCode = await runCli(
+      ["metadata", "tags", "get", "--tag-id", "tag-1", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ locationId: "location-123", tagId: "tag-1" }])
+
+    calls.length = 0
+    exitCode = await runCli(
+      ["metadata", "custom-fields", "get", "--custom-field-id", "cf-1", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ locationId: "location-123", id: "cf-1" }])
+
+    calls.length = 0
+    exitCode = await runCli(
+      ["metadata", "custom-values", "get", "--custom-value-id", "cv-1", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ locationId: "location-123", id: "cv-1" }])
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "metadata.custom-values.get")
+  })
+
+  it("searches tasks with named filters and the fixed location", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["metadata", "tasks", "search", "--query", "follow up", "--contact-id", "c-1", "--completed", "--limit", "10"],
+      validEnv,
+      {
+        createMetadataReader: () =>
+          reader({
+            async searchTasks(input) {
+              calls.push(input)
+              return { tasks: [] }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [
+      { locationId: "location-123", limit: 10, query: "follow up", contactId: "c-1", completed: true },
+    ])
+    assert.equal(JSON.parse(stdout.join("")).operation, "metadata.tasks.search")
+  })
+
+  it("reads associations by record, key, object keys, and id", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+    const fake = reader({
+      async listRelationsByRecord(input) {
+        calls.push(input)
+        return { relationships: [] }
+      },
+      async getAssociationKey(input) {
+        calls.push(input)
+        return { associationKey: {} }
+      },
+      async getAssociationByObjectKeys(input) {
+        calls.push(input)
+        return { associationByObjectKeys: [] }
+      },
+      async getAssociation(input) {
+        calls.push(input)
+        return { association: {} }
+      },
+    })
+
+    let exitCode = await runCli(
+      [
+        "metadata",
+        "associations",
+        "by-record",
+        "list",
+        "--record-id",
+        "rec-1",
+        "--limit",
+        "5",
+        "--offset",
+        "2",
+        "--json",
+      ],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [
+      { recordId: "rec-1", locationId: "location-123", skip: 2, limit: 5 },
+    ])
+
+    calls.length = 0
+    exitCode = await runCli(
+      ["metadata", "associations", "keys", "get", "--key-name", "contact-opportunity", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ keyName: "contact-opportunity", locationId: "location-123" }])
+
+    calls.length = 0
+    exitCode = await runCli(
+      ["metadata", "associations", "objects", "get", "--object-key", "contact:c-1", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ objectKey: "contact:c-1", locationId: "location-123" }])
+
+    calls.length = 0
+    exitCode = await runCli(
+      ["metadata", "associations", "get", "--association-id", "a-1", "--json"],
+      validEnv,
+      { createMetadataReader: () => fake },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ associationId: "a-1" }])
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "metadata.associations.get")
+  })
+
+  it("rejects agency users search and metadata write shapes", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    for (const command of [
+      ["metadata", "users", "search"],
+      ["metadata", "users", "filter-by-email", "--email", "a@b.test"],
+      ["metadata", "create-tag"],
+      ["metadata", "tags", "create"],
+      ["metadata", "custom-fields", "create"],
+      ["metadata", "associations", "create"],
+    ]) {
+      const exitCode = await runCli(
+        command,
+        validEnv,
+        {
+          createMetadataReader: () => {
             clientCreated = true
             throw new Error("must not be called")
           },

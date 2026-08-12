@@ -1,5 +1,5 @@
 import { HighLevel } from "@gohighlevel/api-client"
-import type { ContactsListInput, ContactsReader } from "./cli.js"
+import type { ContactsListInput, ContactsReader } from "./commands/contacts.js"
 
 interface HighLevelContactsClient {
   contacts: {

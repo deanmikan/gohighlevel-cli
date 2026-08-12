@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { runCli, type ContactsReader } from "../src/cli.js"
+import { runCli } from "../src/cli.js"
+import type { ContactsReader } from "../src/commands/contacts.js"
 
 function createIo() {
   const stdout: string[] = []
@@ -290,8 +291,180 @@ describe("help", () => {
     assert.deepEqual(JSON.parse(stderr.join("")), {
       error: {
         code: "invalid_arguments",
-        message: "Expected: gohighlevel contacts list [--limit 1-100] [--json]",
+        message: 'Unknown command: contacts create. Run "gohighlevel --help" for supported commands.',
       },
     })
+  })
+})
+
+describe("plumbing", () => {
+  it("rejects a caller-supplied location override before creating a client", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list", "--location", "other-9"],
+      validEnv,
+      {
+        createContactsReader: () => {
+          clientCreated = true
+          throw new Error("must not be called")
+        },
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 2)
+    assert.equal(clientCreated, false)
+    assert.deepEqual(JSON.parse(stderr.join("")), {
+      error: {
+        code: "invalid_arguments",
+        message: "--location is not supported: the GoHighLevel location is fixed by the configured extension",
+      },
+    })
+  })
+
+  it("rejects an unknown flag before creating a client", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list", "--query", "ada"],
+      validEnv,
+      {
+        createContactsReader: () => {
+          clientCreated = true
+          throw new Error("must not be called")
+        },
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 2)
+    assert.equal(clientCreated, false)
+    assert.deepEqual(JSON.parse(stderr.join("")), {
+      error: {
+        code: "invalid_arguments",
+        message: "Unknown argument: --query",
+      },
+    })
+  })
+
+  it("emits pagination metadata when the provider echoes page facts", async () => {
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list", "--limit", "20", "--json"],
+      validEnv,
+      {
+        createContactsReader: () => ({
+          async list() {
+            return {
+              contacts: [{ id: "contact-1" }],
+              total: 42,
+              page: 1,
+              pageLimit: 20,
+            }
+          },
+        }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(JSON.parse(stdout.join("")), {
+      schemaVersion: 1,
+      operation: "contacts.list",
+      request: { locationId: "location-123", limit: 20 },
+      data: { contacts: [{ id: "contact-1" }], total: 42, page: 1, pageLimit: 20 },
+      pagination: { hasMore: true, next: { page: 2 }, limit: 20 },
+    })
+  })
+
+  it("marks the final page as complete when the provider says so", async () => {
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list"],
+      validEnv,
+      {
+        createContactsReader: () => ({
+          async list() {
+            return { contacts: [], total: 20, page: 1, pageLimit: 20 }
+          },
+        }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(JSON.parse(stdout.join("")).pagination, { hasMore: false, limit: 20 })
+  })
+
+  it("omits pagination when the provider response has no page facts", async () => {
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list"],
+      validEnv,
+      {
+        createContactsReader: () => ({
+          async list() {
+            return { contacts: [] }
+          },
+        }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.equal("pagination" in JSON.parse(stdout.join("")), false)
+  })
+
+  it("sanitizes a provider 404 without leaking the response body", async () => {
+    const providerError = Object.assign(new Error("Bearer pit-secret rejected"), {
+      statusCode: 404,
+      response: { authorization: "Bearer pit-secret" },
+    })
+    const { io, stderr } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "list"],
+      validEnv,
+      {
+        createContactsReader: () => ({
+          async list() {
+            throw providerError
+          },
+        }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 1)
+    assert.deepEqual(JSON.parse(stderr.join("")), {
+      error: {
+        code: "provider_error",
+        message: "HighLevel request failed",
+        status: 404,
+        retryable: false,
+      },
+    })
+    assert.equal(stderr.join("").includes("pit-secret"), false)
+  })
+
+  it("resolves help for any registered command path", async () => {
+    const { io, stdout, stderr } = createIo()
+
+    const exitCode = await runCli(
+      ["contacts", "get", "--help"],
+      {},
+      { createContactsReader: () => assert.fail("client must not be created") },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.match(stdout.join(""), /gohighlevel contacts get/)
+    assert.deepEqual(stderr, [])
   })
 })

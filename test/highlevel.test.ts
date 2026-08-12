@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  createCalendarsReaderFromClient,
   createContactsReaderFromClient,
   createConversationsReaderFromClient,
   createOpportunitiesReaderFromClient,
@@ -191,9 +192,135 @@ describe("conversations adapter", () => {
     ])
     assert.deepEqual(calls.getConversation, [{ conversationId: "conv-1" }])
     assert.deepEqual(calls.getMessages, [{ conversationId: "conv-1", limit: 5 }])
-    assert.deepEqual(calls.getAllCustomSubtypes, [{ locationId: "location-123" }])
+assert.deepEqual(calls.getAllCustomSubtypes, [{ locationId: "location-123" }])
     assert.deepEqual(calls.getContactUnsubscriptionStatus, [
       { locationId: "location-123", contactId: "c-1" },
     ])
+  })
+})
+
+describe("calendars adapter", () => {
+  it("adapts every calendars read to the official SDK method", async () => {
+    interface CalendarsCalls {
+      getCalendars: unknown[]
+      getCalendar: unknown[]
+      getGroups: unknown[]
+      getCalendarEvents: unknown[]
+      getAppointment: unknown[]
+      getAppointmentNotes: unknown[]
+      getSlots: unknown[]
+      getBlockedSlots: unknown[]
+      getEventNotification: unknown[]
+      findEventNotification: unknown[]
+      getAllSchedules: unknown[]
+      getScheduleById: unknown[]
+    }
+    const calls: CalendarsCalls = {
+      getCalendars: [],
+      getCalendar: [],
+      getGroups: [],
+      getCalendarEvents: [],
+      getAppointment: [],
+      getAppointmentNotes: [],
+      getSlots: [],
+      getBlockedSlots: [],
+      getEventNotification: [],
+      findEventNotification: [],
+      getAllSchedules: [],
+      getScheduleById: [],
+    }
+    const client = {
+      calendars: {
+        async getCalendars(input: unknown) {
+          calls.getCalendars.push(input)
+          return { calendars: [] }
+        },
+        async getCalendar(input: unknown) {
+          calls.getCalendar.push(input)
+          return { calendar: { id: "cal-1" } }
+        },
+        async getGroups(input: unknown) {
+          calls.getGroups.push(input)
+          return { groups: [] }
+        },
+        async getCalendarEvents(input: unknown) {
+          calls.getCalendarEvents.push(input)
+          return { events: [] }
+        },
+        async getAppointment(input: unknown) {
+          calls.getAppointment.push(input)
+          return { appointment: { id: "evt-1" } }
+        },
+        async getAppointmentNotes(input: unknown) {
+          calls.getAppointmentNotes.push(input)
+          return { notes: [] }
+        },
+        async getSlots(input: unknown) {
+          calls.getSlots.push(input)
+          return { slots: [] }
+        },
+        async getBlockedSlots(input: unknown) {
+          calls.getBlockedSlots.push(input)
+          return { blockedSlots: [] }
+        },
+        async getEventNotification(input: unknown) {
+          calls.getEventNotification.push(input)
+          return { eventNotifications: [] }
+        },
+        async findEventNotification(input: unknown) {
+          calls.findEventNotification.push(input)
+          return { eventNotification: { id: "n-1" } }
+        },
+        async getAllSchedules(input: unknown) {
+          calls.getAllSchedules.push(input)
+          return { schedules: [] }
+        },
+        async getScheduleById(input: unknown) {
+          calls.getScheduleById.push(input)
+          return { schedule: { id: "s-1" } }
+        },
+      },
+    }
+    const reader = createCalendarsReaderFromClient(client as never)
+
+    await reader.list({ locationId: "location-123" })
+    await reader.get({ calendarId: "cal-1" })
+    await reader.listGroups({ locationId: "location-123" })
+    await reader.listEvents({
+      locationId: "location-123",
+      startTime: "2026-08-01",
+      endTime: "2026-08-31",
+    })
+    await reader.getAppointment({ eventId: "evt-1" })
+    await reader.listAppointmentNotes({ appointmentId: "evt-1", limit: 10, offset: 0 })
+    await reader.listFreeSlots({ calendarId: "cal-1", startDate: 1, endDate: 2 })
+    await reader.listBlockedSlots({
+      locationId: "location-123",
+      startTime: "2026-08-01",
+      endTime: "2026-08-02",
+    })
+    await reader.listEventNotifications({ calendarId: "cal-1", limit: 20, skip: 0 })
+    await reader.getEventNotification({ calendarId: "cal-1", notificationId: "n-1" })
+    await reader.listSchedules({ locationId: "location-123", userId: "u-1", limit: 10, skip: 0 })
+    await reader.getSchedule({ id: "s-1" })
+
+    assert.deepEqual(calls.getCalendars, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getCalendar, [{ calendarId: "cal-1" }])
+    assert.deepEqual(calls.getGroups, [{ locationId: "location-123" }])
+    assert.deepEqual(calls.getCalendarEvents, [
+      { locationId: "location-123", startTime: "2026-08-01", endTime: "2026-08-31" },
+    ])
+    assert.deepEqual(calls.getAppointment, [{ eventId: "evt-1" }])
+    assert.deepEqual(calls.getAppointmentNotes, [{ appointmentId: "evt-1", limit: 10, offset: 0 }])
+    assert.deepEqual(calls.getSlots, [{ calendarId: "cal-1", startDate: 1, endDate: 2 }])
+    assert.deepEqual(calls.getBlockedSlots, [
+      { locationId: "location-123", startTime: "2026-08-01", endTime: "2026-08-02" },
+    ])
+    assert.deepEqual(calls.getEventNotification, [{ calendarId: "cal-1", limit: 20, skip: 0 }])
+    assert.deepEqual(calls.findEventNotification, [{ calendarId: "cal-1", notificationId: "n-1" }])
+    assert.deepEqual(calls.getAllSchedules, [
+      { locationId: "location-123", userId: "u-1", limit: 10, skip: 0 },
+    ])
+    assert.deepEqual(calls.getScheduleById, [{ id: "s-1" }])
   })
 })

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { runCli } from "../src/cli.js"
+import type { CalendarsReader } from "../src/commands/calendars.js"
 import type { ContactsReader } from "../src/commands/contacts.js"
 import type { ConversationsReader } from "../src/commands/conversations.js"
 import type { OpportunitiesReader } from "../src/commands/opportunities.js"
@@ -973,6 +974,352 @@ describe("conversations", () => {
         validEnv,
         {
           createConversationsReader: () => {
+            clientCreated = true
+            throw new Error("must not be called")
+          },
+        },
+        io,
+      )
+      assert.equal(exitCode, 2, command.join(" "))
+      assert.equal(clientCreated, false)
+      assert.match(stderr.join(""), /Unknown command/)
+    }
+  })
+})
+
+describe("calendars", () => {
+  function reader(overrides: Partial<CalendarsReader> = {}): CalendarsReader {
+    const unexpected = (method: string) => () =>
+      assert.fail(`unexpected calendars reader call: ${method}`)
+    return {
+      list: overrides.list ?? unexpected("list"),
+      get: overrides.get ?? unexpected("get"),
+      listGroups: overrides.listGroups ?? unexpected("listGroups"),
+      listEvents: overrides.listEvents ?? unexpected("listEvents"),
+      getAppointment: overrides.getAppointment ?? unexpected("getAppointment"),
+      listAppointmentNotes: overrides.listAppointmentNotes ?? unexpected("listAppointmentNotes"),
+      listFreeSlots: overrides.listFreeSlots ?? unexpected("listFreeSlots"),
+      listBlockedSlots: overrides.listBlockedSlots ?? unexpected("listBlockedSlots"),
+      listEventNotifications: overrides.listEventNotifications ?? unexpected("listEventNotifications"),
+      getEventNotification: overrides.getEventNotification ?? unexpected("getEventNotification"),
+      listSchedules: overrides.listSchedules ?? unexpected("listSchedules"),
+      getSchedule: overrides.getSchedule ?? unexpected("getSchedule"),
+    }
+  }
+
+  it("lists calendars and groups with the fixed location", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    let exitCode = await runCli(
+      ["calendars", "list"],
+      validEnv,
+      {
+        createCalendarsReader: () =>
+          reader({
+            async list(input) {
+              calls.push(input)
+              return { calendars: [{ id: "cal-1" }] }
+            },
+          }),
+      },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ locationId: "location-123" }])
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "calendars.list")
+
+    exitCode = await runCli(
+      ["calendars", "groups", "list"],
+      validEnv,
+      {
+        createCalendarsReader: () =>
+          reader({
+            async listGroups(input) {
+              calls.push(input)
+              return { groups: [{ id: "grp-1" }] }
+            },
+          }),
+      },
+      io,
+    )
+    assert.equal(exitCode, 0)
+    assert.equal(JSON.parse(stdout.pop() ?? "").operation, "calendars.groups.list")
+  })
+
+  it("gets one calendar by id", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["calendars", "get", "--calendar-id", "cal-9"],
+      validEnv,
+      {
+        createCalendarsReader: () =>
+          reader({
+            async get(input) {
+              calls.push(input)
+              return { calendar: { id: "cal-9" } }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [{ calendarId: "cal-9" }])
+    assert.equal(JSON.parse(stdout.join("")).operation, "calendars.get")
+  })
+
+  it("lists events with a bounded ISO range", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const exitCode = await runCli(
+      ["calendars", "events", "list", "--start", "2026-08-01", "--end", "2026-08-31"],
+      validEnv,
+      {
+        createCalendarsReader: () =>
+          reader({
+            async listEvents(input) {
+              calls.push(input)
+              return { events: [{ id: "evt-1" }] }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [
+      { locationId: "location-123", startTime: "2026-08-01", endTime: "2026-08-31" },
+    ])
+    assert.equal(JSON.parse(stdout.join("")).operation, "calendars.events.list")
+  })
+
+  it("rejects missing, malformed, and reversed ranges before creating a client", async () => {
+    let clientCreated = false
+    const never = () => {
+      clientCreated = true
+      throw new Error("must not be called")
+    }
+    const { io, stderr } = createIo()
+
+    for (const args of [
+      ["calendars", "events", "list"],
+      ["calendars", "events", "list", "--start", "not-a-date", "--end", "2026-08-31"],
+      ["calendars", "events", "list", "--start", "2026-09-01", "--end", "2026-08-01"],
+      ["calendars", "free-slots", "list", "--calendar-id", "cal-1", "--start", "10", "--end", "5"],
+    ]) {
+      const exitCode = await runCli(args, validEnv, { createCalendarsReader: never }, io)
+      assert.equal(exitCode, 2, args.join(" "))
+      assert.equal(clientCreated, false)
+      assert.match(stderr.join(""), /invalid_arguments/)
+    }
+  })
+
+  it("lists free slots with epoch bounds and timezone", async () => {
+    const calls: unknown[] = []
+    const { io } = createIo()
+
+    const exitCode = await runCli(
+      [
+        "calendars",
+        "free-slots",
+        "list",
+        "--calendar-id",
+        "cal-1",
+        "--start",
+        "1780000000000",
+        "--end",
+        "1780003600000",
+        "--timezone",
+        "Australia/Sydney",
+      ],
+      validEnv,
+      {
+        createCalendarsReader: () =>
+          reader({
+            async listFreeSlots(input) {
+              calls.push(input)
+              return { slots: [] }
+            },
+          }),
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 0)
+    assert.deepEqual(calls, [
+      {
+        calendarId: "cal-1",
+        startDate: 1780000000000,
+        endDate: 1780003600000,
+        timezone: "Australia/Sydney",
+      },
+    ])
+  })
+
+  it("reads appointments, notes, notifications, and schedules", async () => {
+    const calls: unknown[] = []
+    const { io, stdout } = createIo()
+
+    const scenarios = [
+      {
+        args: ["calendars", "appointments", "get", "--event-id", "evt-1"],
+        operation: "calendars.appointments.get",
+      },
+      {
+        args: [
+          "calendars",
+          "appointments",
+          "notes",
+          "list",
+          "--appointment-id",
+          "evt-1",
+          "--limit",
+          "10",
+          "--offset",
+          "5",
+        ],
+        operation: "calendars.appointments.notes.list",
+      },
+      {
+        args: ["calendars", "blocked-slots", "list", "--start", "2026-08-01", "--end", "2026-08-02"],
+        operation: "calendars.blocked-slots.list",
+      },
+      {
+        args: ["calendars", "notifications", "list", "--calendar-id", "cal-1"],
+        operation: "calendars.notifications.list",
+      },
+      {
+        args: [
+          "calendars",
+          "notifications",
+          "get",
+          "--calendar-id",
+          "cal-1",
+          "--notification-id",
+          "n-1",
+        ],
+        operation: "calendars.notifications.get",
+      },
+      {
+        args: ["calendars", "schedules", "list", "--user-id", "u-1", "--limit", "10"],
+        operation: "calendars.schedules.list",
+      },
+      {
+        args: ["calendars", "schedules", "get", "--schedule-id", "s-1"],
+        operation: "calendars.schedules.get",
+      },
+    ] as const
+
+    const fake = reader({
+      async getAppointment() {
+        calls.push("getAppointment")
+        return { appointment: { id: "evt-1" } }
+      },
+      async listAppointmentNotes() {
+        calls.push("listAppointmentNotes")
+        return { notes: [] }
+      },
+      async listBlockedSlots() {
+        calls.push("listBlockedSlots")
+        return { blockedSlots: [] }
+      },
+      async listEventNotifications() {
+        calls.push("listEventNotifications")
+        return { eventNotifications: [] }
+      },
+      async getEventNotification() {
+        calls.push("getEventNotification")
+        return { eventNotification: { id: "n-1" } }
+      },
+      async listSchedules() {
+        calls.push("listSchedules")
+        return { schedules: [] }
+      },
+      async getSchedule() {
+        calls.push("getSchedule")
+        return { schedule: { id: "s-1" } }
+      },
+    })
+
+    for (const scenario of scenarios) {
+      calls.length = 0
+      const exitCode = await runCli(
+        [...scenario.args, "--json"],
+        validEnv,
+        { createCalendarsReader: () => fake },
+        io,
+      )
+      assert.equal(exitCode, 0, scenario.operation)
+      assert.equal(calls.length, 1, scenario.operation)
+      assert.equal(JSON.parse(stdout.pop() ?? "").operation, scenario.operation)
+    }
+  })
+
+  it("requires a user id for schedule listing", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    const exitCode = await runCli(
+      ["calendars", "schedules", "list"],
+      validEnv,
+      {
+        createCalendarsReader: () => {
+          clientCreated = true
+          throw new Error("must not be called")
+        },
+      },
+      io,
+    )
+
+    assert.equal(exitCode, 2)
+    assert.equal(clientCreated, false)
+    assert.match(stderr.join(""), /Missing required option: --user-id/)
+  })
+
+  it("keeps deferred calendar resources commands undispatchable", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    for (const command of [
+      ["calendars", "resources", "list", "--resource-type", "user"],
+      ["calendars", "resources", "get", "--resource-type", "user", "--id", "r-1"],
+    ]) {
+      const exitCode = await runCli(
+        command,
+        validEnv,
+        {
+          createCalendarsReader: () => {
+            clientCreated = true
+            throw new Error("must not be called")
+          },
+        },
+        io,
+      )
+      assert.equal(exitCode, 2, command.join(" "))
+      assert.equal(clientCreated, false)
+      assert.match(stderr.join(""), /Unknown command/)
+    }
+  })
+
+  it("rejects calendar write-shaped commands", async () => {
+    let clientCreated = false
+    const { io, stderr } = createIo()
+
+    for (const command of [
+      ["calendars", "create"],
+      ["calendars", "edit-appointment", "--event-id", "evt-1"],
+      ["calendars", "create-block-slot"],
+      ["calendars", "delete-event", "--event-id", "evt-1"],
+    ]) {
+      const exitCode = await runCli(
+        command,
+        validEnv,
+        {
+          createCalendarsReader: () => {
             clientCreated = true
             throw new Error("must not be called")
           },

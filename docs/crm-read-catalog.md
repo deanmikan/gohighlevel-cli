@@ -114,8 +114,8 @@ mutation from a read.
 | `calendars appointments notes list` | `getAppointmentNotes` | `{ appointmentId, limit, offset }` | `implemented` | `limit`/`offset` required. |
 | `calendars free-slots list` | `getSlots` | `{ calendarId, startDate, endDate, timezone?, userId?, userIds? }` | `implemented` | `startDate`/`endDate` are epoch numbers — validate integer ms plus optional `timezone`. |
 | `calendars blocked-slots list` | `getBlockedSlots` | `{ locationId, startTime, endTime, userId?, calendarId?, groupId? }` | `implemented` | |
-| `calendars resources list` | `fetchCalendarResources` | `{ resourceType, locationId, limit, skip }` | `implemented` | `resourceType` is a free-string path param — CLI must validate against a docs-verified allowlist. |
-| `calendars resources get` | `getCalendarResource` | `{ resourceType, id }` | `implemented` | |
+| `calendars resources list` | `fetchCalendarResources` | `{ resourceType, locationId, limit, skip }` | `verified-deferred` | Official docs mark this endpoint deprecated and do not enumerate `resourceType` values; without a verified allowlist the free-string path param is not acceptable CLI input. Defer to a later increment. |
+| `calendars resources get` | `getCalendarResource` | `{ resourceType, id }` | `verified-deferred` | Same deprecation/allowlist reason as the list command. |
 | `calendars notifications list` | `getEventNotification` | `{ calendarId, isActive?, limit?, skip? }` | `implemented` | |
 | `calendars notifications get` | `findEventNotification` | `{ calendarId, notificationId }` | `implemented` | |
 | `calendars schedules list` | `getAllSchedules` | `{ locationId, userId, calendarId?, skip?, limit? }` | `implemented` | `userId` required — document the user-read dependency. |
@@ -185,8 +185,7 @@ increment, grouped by domain:
 - `calendars list|get`, `calendars groups list`, `calendars events list`,
   `calendars appointments get`, `calendars appointments notes list`,
   `calendars free-slots list`, `calendars blocked-slots list`,
-  `calendars resources list|get`, `calendars notifications list|get`,
-  `calendars schedules list|get`
+  `calendars notifications list|get`, `calendars schedules list|get`
 - `metadata users get-by-location|get`, `metadata location get`,
   `metadata tags list|get`, `metadata custom-fields list|get`,
   `metadata custom-values list|get`, `metadata tasks search`,

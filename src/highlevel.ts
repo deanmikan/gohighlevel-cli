@@ -1,5 +1,18 @@
 import { HighLevel } from "@gohighlevel/api-client"
 import type {
+  AppointmentGetInput,
+  AppointmentNotesInput,
+  BlockedSlotsInput,
+  CalendarEventsInput,
+  CalendarGetInput,
+  CalendarsReader,
+  EventNotificationsInput,
+  FindEventNotificationInput,
+  FreeSlotsInput,
+  ScheduleGetInput,
+  SchedulesListInput,
+} from "./commands/calendars.js"
+import type {
   ContactsGetInput,
   ContactsListInput,
   ContactsNoteGetInput,
@@ -48,6 +61,23 @@ interface HighLevelConversationsClient {
     getMessages(input: MessagesListInput): Promise<unknown>
     getAllCustomSubtypes(input: { locationId: string }): Promise<unknown>
     getContactUnsubscriptionStatus(input: UnsubscriptionGetInput): Promise<unknown>
+  }
+}
+
+interface HighLevelCalendarsClient {
+  calendars: {
+    getCalendars(input: { locationId: string }): Promise<unknown>
+    getCalendar(input: CalendarGetInput): Promise<unknown>
+    getGroups(input: { locationId: string }): Promise<unknown>
+    getCalendarEvents(input: CalendarEventsInput): Promise<unknown>
+    getAppointment(input: AppointmentGetInput): Promise<unknown>
+    getAppointmentNotes(input: AppointmentNotesInput): Promise<unknown>
+    getSlots(input: FreeSlotsInput): Promise<unknown>
+    getBlockedSlots(input: BlockedSlotsInput): Promise<unknown>
+    getEventNotification(input: EventNotificationsInput): Promise<unknown>
+    findEventNotification(input: FindEventNotificationInput): Promise<unknown>
+    getAllSchedules(input: SchedulesListInput): Promise<unknown>
+    getScheduleById(input: ScheduleGetInput): Promise<unknown>
   }
 }
 
@@ -139,4 +169,51 @@ export function createHighLevelConversationsReader(
   privateIntegrationToken: string,
 ): ConversationsReader {
   return createConversationsReaderFromClient(createSdkClient(privateIntegrationToken))
+}
+
+export function createCalendarsReaderFromClient(client: HighLevelCalendarsClient): CalendarsReader {
+  return {
+    list(input: { locationId: string }) {
+      return client.calendars.getCalendars(input)
+    },
+    get(input: CalendarGetInput) {
+      return client.calendars.getCalendar(input)
+    },
+    listGroups(input: { locationId: string }) {
+      return client.calendars.getGroups(input)
+    },
+    listEvents(input: CalendarEventsInput) {
+      return client.calendars.getCalendarEvents(input)
+    },
+    getAppointment(input: AppointmentGetInput) {
+      return client.calendars.getAppointment(input)
+    },
+    listAppointmentNotes(input: AppointmentNotesInput) {
+      return client.calendars.getAppointmentNotes(input)
+    },
+    listFreeSlots(input: FreeSlotsInput) {
+      return client.calendars.getSlots(input)
+    },
+    listBlockedSlots(input: BlockedSlotsInput) {
+      return client.calendars.getBlockedSlots(input)
+    },
+    listEventNotifications(input: EventNotificationsInput) {
+      return client.calendars.getEventNotification(input)
+    },
+    getEventNotification(input: FindEventNotificationInput) {
+      return client.calendars.findEventNotification(input)
+    },
+    listSchedules(input: SchedulesListInput) {
+      return client.calendars.getAllSchedules(input)
+    },
+    getSchedule(input: ScheduleGetInput) {
+      return client.calendars.getScheduleById(input)
+    },
+  }
+}
+
+export function createHighLevelCalendarsReader(
+  privateIntegrationToken: string,
+): CalendarsReader {
+  return createCalendarsReaderFromClient(createSdkClient(privateIntegrationToken))
 }

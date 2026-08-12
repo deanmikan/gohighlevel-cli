@@ -1,3 +1,4 @@
+import { CALENDARS_OPERATIONS, type CalendarsReader } from "./commands/calendars.js"
 import { CONTACTS_OPERATIONS, type ContactsReader } from "./commands/contacts.js"
 import { CONVERSATIONS_OPERATIONS, type ConversationsReader } from "./commands/conversations.js"
 import {
@@ -15,6 +16,7 @@ interface Dependencies {
   createContactsReader?(privateIntegrationToken: string): ContactsReader
   createOpportunitiesReader?(privateIntegrationToken: string): OpportunitiesReader
   createConversationsReader?(privateIntegrationToken: string): ConversationsReader
+  createCalendarsReader?(privateIntegrationToken: string): CalendarsReader
 }
 
 function defaultIo(): Io {
@@ -145,6 +147,7 @@ async function dispatch(
       const handler = CONTACTS_OPERATIONS[key]
       if (!handler) throw unknownCommand(domain, command)
       const values = parseArgs(flagTokens, handler.specs)
+      handler.validate?.(values)
       const reader = (dependencies.createContactsReader ??
         (await import("./highlevel.js")).createHighLevelContactsReader)(
         connection.privateIntegrationToken,
@@ -155,6 +158,7 @@ async function dispatch(
       const handler = OPPORTUNITIES_OPERATIONS[key]
       if (!handler) throw unknownCommand(domain, command)
       const values = parseArgs(flagTokens, handler.specs)
+      handler.validate?.(values)
       const reader = (dependencies.createOpportunitiesReader ??
         (await import("./highlevel.js")).createHighLevelOpportunitiesReader)(
         connection.privateIntegrationToken,
@@ -165,8 +169,20 @@ async function dispatch(
       const handler = CONVERSATIONS_OPERATIONS[key]
       if (!handler) throw unknownCommand(domain, command)
       const values = parseArgs(flagTokens, handler.specs)
+      handler.validate?.(values)
       const reader = (dependencies.createConversationsReader ??
         (await import("./highlevel.js")).createHighLevelConversationsReader)(
+        connection.privateIntegrationToken,
+      )
+      return handler.run(values, connection, reader)
+    }
+    case "calendars": {
+      const handler = CALENDARS_OPERATIONS[key]
+      if (!handler) throw unknownCommand(domain, command)
+      const values = parseArgs(flagTokens, handler.specs)
+      handler.validate?.(values)
+      const reader = (dependencies.createCalendarsReader ??
+        (await import("./highlevel.js")).createHighLevelCalendarsReader)(
         connection.privateIntegrationToken,
       )
       return handler.run(values, connection, reader)

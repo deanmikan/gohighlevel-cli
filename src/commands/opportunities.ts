@@ -32,6 +32,8 @@ export interface OpportunitiesReader {
 
 export interface OpportunitiesOperation {
   specs: readonly OptionSpec[]
+  /** Semantic validation run before any client is created. */
+  validate?(values: Record<string, ParsedValue>): void
   run(
     values: Record<string, ParsedValue>,
     connection: Connection,
